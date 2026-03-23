@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Adversarial Attack Detection System</title>
+    <meta name="description" content="Interactive demo for generating and detecting adversarial attacks on neural networks. Server-powered with PyTorch models.">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-inner">
+                <h1 id="pageTitle">🛡️ Adversarial Attack Detection System</h1>
+                <p class="subtitle">Generate adversarial images that fool AI — see the invisible noise</p>
+                <span class="mode-badge server-badge">🖥️ Server Mode — Flask + PyTorch Backend</span>
+            </div>
+        </header>
+
+        <div class="main-content">
+            <!-- Controls Section -->
+            <div class="controls-section">
+                <div class="controls-row">
+                    <div class="control-group">
+                        <label for="datasetSelect">Dataset:</label>
+                        <select id="datasetSelect">
+                            <option value="mnist">MNIST (28×28 grayscale)</option>
+                            <option value="cifar10">CIFAR-10 (32×32 color)</option>
+                        </select>
+                    </div>
+
+                    <div class="control-group">
+                        <label for="imageUpload" class="upload-btn" id="uploadLabel">
+                            📁 Upload Image
+                            <input type="file" id="imageUpload" accept="image/*" style="display: none;">
+                        </label>
+                    </div>
+
+                    <div class="control-group">
+                        <label for="attackType">Attack Type:</label>
+                        <select id="attackType">
+                            <option value="fgsm">FGSM</option>
+                            <option value="pgd">PGD</option>
+                        </select>
+                    </div>
+
+                    <div class="control-group">
+                        <label for="epsilon">Epsilon: <span id="epsilonValue">0.1</span></label>
+                        <input type="range" id="epsilon" min="0" max="0.5" step="0.05" value="0.1">
+                    </div>
+                </div>
+
+                <div class="button-group">
+                    <button onclick="generateAttack()" class="btn btn-primary" id="btnGenerateAttack">⚔️ Generate Attack</button>
+                    <button onclick="detectImage()" class="btn btn-success" id="btnRunDetection">🔍 Run Detection</button>
+                </div>
+            </div>
+
+            <!-- Image Display Section -->
+            <div class="images-section">
+                <div class="image-box">
+                    <h3>Original Image</h3>
+                    <div class="image-container" id="originalDropZone">
+                        <img id="originalImage" src="" alt="Upload an image">
+                        <p class="drop-hint" id="dropHint">📷 Click upload or drag an image here</p>
+                        <div class="image-info" id="originalInfo"></div>
+                    </div>
+                </div>
+
+                <div class="arrow" id="arrowSeparator">→</div>
+
+                <div class="image-box">
+                    <h3>Adversarial Image</h3>
+                    <div class="image-container">
+                        <img id="adversarialImage" src="" alt="Generate attack first">
+                        <div class="image-info" id="adversarialInfo"></div>
+                    </div>
+                    <p class="image-caption">Looks identical to original — but fools the AI!</p>
+                </div>
+            </div>
+
+            <!-- Noise Heatmap Section -->
+            <div id="noiseSection" class="noise-section" style="display: none;">
+                <h3>🔥 Perturbation Noise Heatmap</h3>
+                <p class="noise-description">Amplified visualization of the invisible perturbation added to the image</p>
+                <div class="noise-display">
+                    <canvas id="noiseCanvas" width="256" height="256"></canvas>
+                    <div class="noise-legend">
+                        <div class="legend-bar"></div>
+                        <div class="legend-labels">
+                            <span>Low perturbation</span>
+                            <span>High perturbation</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Results Section -->
+            <div id="resultsSection" class="results-section" style="display: none;">
+                <h2>Detection Results</h2>
+                <div id="resultContent"></div>
+            </div>
+
+            <!-- ===== AI-GENERATED IMAGE DETECTOR SECTION ===== -->
+            <div class="ai-detector-section" id="aiDetectorSection">
+                <div class="ai-detector-header">
+                    <h2>🤖 AI-Generated Image Detector</h2>
+                    <p class="ai-detector-subtitle">Upload any image to analyze whether it was created by AI (Gemini, DALL-E, Midjourney, Stable Diffusion, etc.)</p>
+                </div>
+
+                <div class="ai-detector-body">
+                    <!-- Upload Area -->
+                    <div class="ai-upload-area">
+                        <div class="ai-upload-zone" id="aiDropZone">
+                            <label for="aiImageUpload" class="ai-upload-label" id="aiUploadLabel">
+                                <span class="ai-upload-icon">🔍</span>
+                                <span class="ai-upload-text">Drop any image here or click to upload</span>
+                                <span class="ai-upload-hint">Supports JPG, PNG, WebP — any resolution</span>
+                                <input type="file" id="aiImageUpload" accept="image/*" style="display: none;">
+                            </label>
+                        </div>
+                        <div class="ai-preview-container" id="aiPreviewContainer" style="display:none;">
+                            <img id="aiPreviewImage" src="" alt="Uploaded image preview">
+                            <div class="ai-preview-info" id="aiPreviewInfo"></div>
+                        </div>
+                        <button onclick="detectAIImage()" class="btn btn-ai-detect" id="btnDetectAI">🧠 Analyze Image</button>
+                    </div>
+
+                    <!-- Verdict Banner (hidden until analysis) -->
+                    <div id="aiVerdictSection" class="ai-verdict-section" style="display:none;">
+                        <div class="ai-verdict-banner" id="aiVerdictBanner">
+                            <span class="ai-verdict-emoji" id="aiVerdictEmoji">🤖</span>
+                            <div class="ai-verdict-text">
+                                <h3 id="aiVerdictLabel">AI-Generated</h3>
+                                <div class="ai-verdict-score">
+                                    <span>Overall AI Probability:</span>
+                                    <strong id="aiVerdictScore">85%</strong>
+                                </div>
+                                <div class="ai-ensemble-bar-outer">
+                                    <div class="ai-ensemble-bar-inner" id="aiEnsembleBar"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Forensic Analysis Cards -->
+                    <div id="aiAnalysisSection" class="ai-analysis-section" style="display:none;">
+                        <h3 class="ai-analysis-title">📊 Forensic Analysis Breakdown</h3>
+                        <div class="forensic-grid" id="forensicGrid">
+                            <!-- Cards will be injected by JS -->
+                        </div>
+
+                        <!-- Visualizations -->
+                        <div class="forensic-visuals" id="forensicVisuals" style="display:none;">
+                            <h3 class="ai-analysis-title">🔬 Visual Evidence</h3>
+                            <div class="forensic-visuals-grid">
+                                <div class="forensic-visual-box">
+                                    <h4>FFT Frequency Spectrum</h4>
+                                    <p class="forensic-visual-desc">Bright center = low-frequency energy dominance (AI signature)</p>
+                                    <img id="fftSpectrumImg" src="" alt="FFT Spectrum">
+                                </div>
+                                <div class="forensic-visual-box">
+                                    <h4>Error Level Analysis (ELA)</h4>
+                                    <p class="forensic-visual-desc">Uniform brightness = consistent error levels (AI signature)</p>
+                                    <img id="elaHeatmapImg" src="" alt="ELA Heatmap">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Detailed Stats -->
+                        <div class="ai-details-panel" id="aiDetailsPanel" style="display:none;">
+                            <button onclick="toggleAIDetails()" class="btn-toggle-details" id="btnToggleDetails">📋 Show Detailed Analysis</button>
+                            <div class="ai-details-content" id="aiDetailsContent" style="display:none;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+
+            <div class="gallery-section" id="gallerySection">
+                <div class="gallery-header">
+                    <h2>🖼️ Adversarial Gallery</h2>
+                    <p class="gallery-subtitle">Generated adversarial images stored server-side — each card shows original, adversarial, and amplified noise heatmap</p>
+                    <div class="gallery-actions-top">
+                        <span class="gallery-count" id="galleryCount">0 items</span>
+                        <button onclick="clearGallery()" class="btn btn-danger btn-sm" id="btnClearGallery">🗑️ Clear All</button>
+                    </div>
+                </div>
+
+                <div class="gallery-grid" id="galleryGrid">
+                    <div class="gallery-empty" id="galleryEmpty">
+                        <span class="gallery-empty-icon">📷</span>
+                        <p>No adversarial images yet</p>
+                        <p class="gallery-empty-hint">Upload an image and click "Generate Attack" to create your first adversarial example</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Statistics Section -->
+            <div class="stats-section">
+                <h3>System Information</h3>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-label">Models Loaded</div>
+                        <div class="stat-value" id="modelsStatus">✓ Ready</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Datasets</div>
+                        <div class="stat-value">MNIST, CIFAR-10</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Attack Types</div>
+                        <div class="stat-value">FGSM, PGD, C&W</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Gallery Items</div>
+                        <div class="stat-value" id="galleryCountStat">0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <p>Adversarial Detection System | Server Mode — Flask + PyTorch Backend</p>
+        </footer>
+    </div>
+
+    <!-- Hidden canvases for image processing -->
+    <canvas id="processingCanvas" style="display:none;"></canvas>
+    <canvas id="originalCanvas" style="display:none;"></canvas>
+
+    <!-- Data attribute tells JS to use server mode -->
+    <script>window.__APP_MODE__ = 'server';</script>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
